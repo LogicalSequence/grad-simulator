@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>情報電気電子工学科 卒業研究着手シミュレーター</title>
     <style>
-        body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #f4f7f6; color: #333; margin: 0; padding: 20px; padding-bottom: 60px; /* ウォーターマーク用の余白 */ }
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #f4f7f6; color: #333; margin: 0; padding: 20px; padding-bottom: 60px; }
         .container { max-width: 800px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); position: relative; }
         h1 { text-align: center; color: #0056b3; font-size: 1.8em; margin-bottom: 5px; }
         p.subtitle { text-align: center; color: #666; margin-bottom: 30px; }
@@ -58,7 +58,6 @@
 
         .leave-cb-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 8px; background: #fff; padding: 12px; border: 1px solid #ccc; border-radius: 6px; width: 100%; }
 
-        /* ★ ウォーターマーク (透かし) スタイル ★ */
         .watermark {
             position: fixed;
             bottom: 15px;
@@ -70,10 +69,12 @@
             padding: 8px 12px;
             border-radius: 6px;
             box-shadow: 0 2px 5px rgba(0,0,0,0.15);
-            pointer-events: none; /* クリックの妨げにならないように */
+            pointer-events: none; 
             z-index: 9999;
             border: 1px solid #ddd;
         }
+
+        .highlight-goal { background-color: #e8f4f8; padding: 15px; border-radius: 8px; border: 1px solid #b6d4fe; margin-top: 15px; }
 
         @media (max-width: 600px) {
             .year-card-grid { grid-template-columns: 1fr; gap: 10px; }
@@ -116,7 +117,15 @@
                 <select id="admission_year" onchange="updateDynamicFields()"></select>
             </div>
             
-            <div class="input-group" id="desired_grad_group" style="display:none;">
+            <div class="highlight-goal">
+                <label style="font-weight: bold; color: #0056b3; display: flex; align-items: center; cursor: pointer;">
+                    <input type="checkbox" id="aim_4years" onchange="updateDynamicFields()" style="transform: scale(1.5); margin-right: 12px;"> 
+                    留年なし（4年での正常卒業）を目標にする
+                </label>
+                <p style="font-size: 0.85em; color: #555; margin: 8px 0 0 28px;">※チェックすると、在籍限界（最大10年）ではなく、ストレート卒業（実質4年）を基準にシビアなペース計算を行います。</p>
+            </div>
+
+            <div class="input-group" id="desired_grad_group" style="display:none; margin-top:15px;">
                 <label>卒研着手希望年度 (シミュレーション)</label>
                 <select id="desired_grad_year" onchange="updateDynamicFields()"></select>
             </div>
@@ -212,9 +221,10 @@
 
     function toggleMode() {
         let mode = document.getElementById('app_mode').value;
+        let aim4 = document.getElementById('aim_4years').checked;
         let desc = document.getElementById('mode-desc');
         if(mode === 'sim') {
-            document.getElementById('desired_grad_group').style.display = 'flex';
+            document.getElementById('desired_grad_group').style.display = aim4 ? 'none' : 'flex';
             desc.innerText = "※未来の学期もすべてロックが解除され、自由に取得予定単位をシミュレーションできます。";
         } else {
             document.getElementById('desired_grad_group').style.display = 'none';
@@ -226,9 +236,12 @@
     function updateDynamicFields() {
         let adYear = parseInt(document.getElementById('admission_year').value);
         let mode = document.getElementById('app_mode').value;
+        let aim4 = document.getElementById('aim_4years').checked;
         let gradSelect = document.getElementById('desired_grad_year');
         
+        // 4年目標の場合、シミュレーションの卒業年度指定は隠す
         if(mode === 'sim') {
+            document.getElementById('desired_grad_group').style.display = aim4 ? 'none' : 'flex';
             let currentGrad = parseInt(gradSelect.value);
             gradSelect.innerHTML = '';
             for(let i = 3; i < 10; i++) {
@@ -240,7 +253,11 @@
             if (!gradSelect.value && gradSelect.options.length > 0) gradSelect.selectedIndex = 0;
         }
 
-        let desiredGradYear = (mode === 'sim') ? parseInt(gradSelect.value) : 9999;
+        let desiredGradYear = 9999;
+        if (mode === 'sim') {
+            // 4年目標なら自動的に入学+3年後(卒研前)がリミット
+            desiredGradYear = aim4 ? (adYear + 3) : parseInt(gradSelect.value);
+        }
         
         let leaveContainer = document.getElementById('leave_checkboxes');
         let currentChecked = Array.from(document.querySelectorAll('.leave-cb:checked')).map(cb => parseInt(cb.value));
@@ -248,7 +265,7 @@
         
         for(let i = 0; i < 10; i++) {
             let y = adYear + i;
-            let isDisabled = (mode === 'sim' && y >= desiredGradYear);
+            let isDisabled = (mode === 'sim' && !aim4 && y >= desiredGradYear);
             let isChecked = (!isDisabled && currentChecked.includes(y)) ? 'checked' : '';
             
             leaveContainer.innerHTML += `
@@ -307,6 +324,7 @@
 
     function goToScreen2() {
         let mode = document.getElementById('app_mode').value;
+        let aim4 = document.getElementById('aim_4years').checked;
         admissionYearGlobal = parseInt(document.getElementById('admission_year').value);
         let leaveYears = Array.from(document.querySelectorAll('.leave-cb:checked')).map(cb => parseInt(cb.value));
         
@@ -315,9 +333,20 @@
             endYear = currentAcademicYear;
             if ((currentAcademicYear - admissionYearGlobal + 1) > 10) { alert("エラー: すでに工学部の最大在籍期間(10年)を超過しています。"); return; }
         } else {
-            endYear = parseInt(document.getElementById('desired_grad_year').value);
-            if (endYear < admissionYearGlobal + 3) { alert("エラー: 卒業には最短でも4年間の在籍が必要です。"); return; }
-            if (endYear - admissionYearGlobal + 1 > 10) { alert("エラー: 10年を超えて在籍することはできません。"); return; }
+            if (aim4) {
+                // 4年目標の場合、休学を除いて実質4年目となる年度を自動算出
+                let y = admissionYearGlobal;
+                let count = 0;
+                while (count < 4) {
+                    if (!leaveYears.includes(y)) count++;
+                    if (count < 4) y++;
+                }
+                endYear = y;
+            } else {
+                endYear = parseInt(document.getElementById('desired_grad_year').value);
+                if (endYear < admissionYearGlobal + 3) { alert("エラー: 卒業には最短でも4年間の在籍が必要です。"); return; }
+            }
+            if (endYear - admissionYearGlobal + 1 > 10) { alert("エラー: 10年を超えて在籍することはできません。休学期間が長すぎます。"); return; }
         }
 
         yearMapping = [];
@@ -331,20 +360,27 @@
 
         if (activeYearsCount <= 0) { alert("エラー: 実質的な在学期間が計算できません。休学設定を見直してください。"); return; }
 
+        // ★ 4년 목표 시, 이미 4년을 초과한 경우 리얼모드에서 에러 처리
+        if (aim4 && mode === 'real' && activeYearsCount > 4) {
+            alert("エラー: 既に実質在学年数が4年を超過しているため、留年なし（ストレート卒業）は不可能です。目標のチェックを外してください。");
+            return;
+        }
+
         const container = document.getElementById('yearly-inputs-container');
         container.innerHTML = '';
         
         let inputLimit = 0;
         if (mode === 'real') {
-            inputLimit = Math.min(activeYearsCount, 9);
-            document.getElementById('screen2-title').innerText = "STEP 2: 取得単位の入力 (確定済み)";
+            // 4년 목표면 최대 3년치(졸업연구 제외)까지만 입력받음
+            inputLimit = Math.min(activeYearsCount, aim4 ? 3 : 9);
+            document.getElementById('screen2-title').innerText = aim4 ? "STEP 2: 取得単位の入力 (4年ストレート目標)" : "STEP 2: 取得単位の入力 (確定済み)";
             document.getElementById('active-years-info').innerText = `休学を除いた実質在学年数: ${activeYearsCount}年目 (現在: ${currentAcademicYear}年度 ${currentMonth}月)`;
             document.getElementById('screen2-desc').innerText = "成績発表時期（前期: 9月 / 後期: 翌年3月）を基準に、現在成績が確定している学期のみ入力可能です。";
         } else {
             let courseYears = activeYearsCount - 1;
             if(courseYears <= 0) { alert("エラー: 卒業研究に着手するための履修期間が残されていません。卒業希望年度を遅らせるか休学期間を見直してください。"); return; }
-            inputLimit = Math.min(courseYears, 9);
-            document.getElementById('screen2-title').innerText = "STEP 2: 取得希望(予定)単位の入力";
+            inputLimit = Math.min(courseYears, aim4 ? 3 : 9);
+            document.getElementById('screen2-title').innerText = aim4 ? "STEP 2: 取得希望単位の入力 (4年ストレート目標)" : "STEP 2: 取得希望(予定)単位の入力";
             document.getElementById('active-years-info').innerText = `シミュレーション: 卒研着手までの履修期間 (${inputLimit}年間) の計画を作成`;
             document.getElementById('screen2-desc').innerText = "すべての学期のロックが解除されています。目標とする単位計画を自由に入力してください。\n※全く履修しない学期は「0単位として確定」にチェックを入れてください。";
         }
@@ -383,9 +419,10 @@
 
     function calculateResults() {
         let mode = document.getElementById('app_mode').value;
+        let aim4 = document.getElementById('aim_4years').checked;
         let sums = { lang:0, info:0, science:0, liberal:0, spec_c:0, spec_e:0 };
         
-        let inputLimit = mode === 'real' ? Math.min(activeYearsCount, 9) : Math.min(activeYearsCount - 1, 9);
+        let inputLimit = mode === 'real' ? Math.min(activeYearsCount, aim4 ? 3 : 9) : Math.min(activeYearsCount - 1, aim4 ? 3 : 9);
         let summaryHtml = `<table class="summary-table"><tr><th style="white-space:nowrap;">学年 (年度)</th><th>前期</th><th>後期</th><th style="white-space:nowrap;">年間合計</th></tr>`;
 
         let emptySemestersCount = 0;
@@ -440,7 +477,7 @@
         if (sums.spec_e < 19) warnings.push(`専門選択科目が ${19 - sums.spec_e} 単位不足 (現在: ${sums.spec_e})`);
         if (toeicScore < 500) warnings.push(`TOEICスコア不足 (現在: ${toeicScore}点 / 必要: 500点)`);
 
-        const validTotal = Math.min(sums.lang, 5) + Math.min(sums.info, 4) + Math.min(sums.science, 8) +
+        const validTotal = Math.min(sums.lang, 5) + Math.min(sums.info, 4) + Math.min(sums.science, 8) + 
                            Math.min(sums.liberal, 15) + Math.min(sums.spec_c, 55) + Math.min(sums.spec_e, 19);
         const percentage = Math.floor((validTotal / 106) * 100);
         
@@ -455,9 +492,17 @@
         const creditsNeeded = 106 - validTotal;
 
         if (mode === 'real') {
-            document.getElementById('remaining-time-label').innerText = "残りの実質在籍期間";
-            const totalYearsSinceAdmission = currentAcademicYear - admissionYearGlobal + 1;
-            const remainingTakingYears = Math.max(0, 10 - totalYearsSinceAdmission);
+            document.getElementById('remaining-time-label').innerText = aim4 ? "残りの履修期間 (4年卒業目標)" : "残りの実質在籍期間 (最大)";
+            
+            let remainingTakingYears;
+            if (aim4) {
+                // 4년 목표일 경우: 총 3년 중 현재 경과한 활성 연수를 뺌. (현재 연도 포함하므로 +1)
+                // 즉, 남은 연수 = 4 - activeYearsCount
+                remainingTakingYears = Math.max(0, 4 - activeYearsCount);
+            } else {
+                const totalYearsSinceAdmission = currentAcademicYear - admissionYearGlobal + 1;
+                remainingTakingYears = Math.max(0, 10 - totalYearsSinceAdmission); 
+            }
 
             let remainingSemesters = remainingTakingYears * 2;
             if (acMonth >= 6) remainingSemesters--;
@@ -478,14 +523,15 @@
                 warnings.forEach(w => warningsList.innerHTML += `<li>${w}</li>`);
 
                 if (remainingTakingYears === 0 && creditsNeeded > 0) {
-                    paceAnalysis.innerHTML = '<div style="background:#f8d7da; color:#721c24; padding:15px; border-radius:8px;"><strong>ペース分析：🚨 致命的エラー</strong><br>休学を含めた実質的な在籍期間の上限に達しており、卒業研究に着手するための単位取得期間が残されていません。教務課に至急相談してください。</div>';
+                    let errMsg = aim4 ? "留年なしでの4年卒業は単位的に不可能です。目標設定を外して再計算してください。" : "休学を含めた実質的な在籍期間の上限に達しており、退学要件に該当する可能性があります。教務課に至急相談してください。";
+                    paceAnalysis.innerHTML = `<div style="background:#f8d7da; color:#721c24; padding:15px; border-radius:8px;"><strong>ペース分析：🚨 致命的エラー</strong><br>${errMsg}</div>`;
                 } else if (remainingSemesters === 0 && creditsNeeded > 0) {
-                    paceAnalysis.innerHTML = '<div style="background:#f8d7da; color:#721c24; padding:15px; border-radius:8px;"><strong>ペース分析：🚨 致命的エラー</strong><br>単位取得可能な学期が残っていません。制度上、卒業要件を満たすことが不可能です。</div>';
+                    paceAnalysis.innerHTML = '<div style="background:#f8d7da; color:#721c24; padding:15px; border-radius:8px;"><strong>ペース分析：🚨 致命的エラー</strong><br>単位取得可能な学期が残っていません。制度上、要件を満たすことが不可能です。</div>';
                 } else {
                     const requiredPerYear = (creditsNeeded / remainingTakingYears).toFixed(1);
                     const requiredPerSemester = (creditsNeeded / remainingSemesters).toFixed(1);
                     
-                    let paceText = `<div style="background:#e2e3e5; padding:15px; border-radius:8px;"><strong>ペース分析：</strong><br>残りの ${creditsNeeded} 単位を着手要件のリミットまでに取得するには、以下のペースが必要です。<br>
+                    let paceText = `<div style="background:#e2e3e5; padding:15px; border-radius:8px;"><strong>ペース分析 ${aim4 ? '(4年ストレート目標)' : ''}：</strong><br>残りの ${creditsNeeded} 単位を着手要件のリミットまでに取得するには、以下のペースが必要です。<br>
                     <div style="background:#fff; border:1px solid #ccc; padding:15px; border-radius:8px; margin:15px 0; text-align:center;">
                         <span style="font-size:1.4em; color:#0056b3;"><strong>毎年平均 ${requiredPerYear} 単位</strong></span><br>
                         <span style="font-size:1em; color:#555;">(各学期あたり平均 <strong>${requiredPerSemester} 単位</strong>)</span>
@@ -499,7 +545,8 @@
                 }
             }
         } else {
-            document.getElementById('remaining-time-label').innerText = "計画上の履修期間";
+            // シミュレーションモード
+            document.getElementById('remaining-time-label').innerText = aim4 ? "計画上の履修期間 (4年目標)" : "計画上の履修期間";
             let courseYears = inputLimit;
             document.getElementById('remaining-time').innerHTML = `<span style="color:#0056b3;">計 ${courseYears} 年</span><br><span style="font-size:0.6em; font-weight:normal; color:#666;">(卒研期間除く / 計 ${courseYears*2} 学期)</span>`;
 
@@ -515,7 +562,7 @@
                 warnings.forEach(w => warningsList.innerHTML += `<li>${w}</li>`);
 
                 if (emptySemestersCount === 0 && creditsNeeded > 0) {
-                    paceAnalysis.innerHTML = '<div style="background:#fff3cd; color:#856404; padding:15px; border-radius:8px;"><strong>ペース分析：🚨 計画エラー</strong><br>すべての学期に予定を入力（または0単位確定）しましたが、目標単位に達していません。どこかの学期で取得予定単位を増やすか、休学設定を見直して履修期間を延ばす必要があります。</div>';
+                    paceAnalysis.innerHTML = '<div style="background:#fff3cd; color:#856404; padding:15px; border-radius:8px;"><strong>ペース分析：🚨 計画エラー</strong><br>すべての学期に予定を入力（または0単位確定）しましたが、目標単位に達していません。どこかの学期で取得予定単位を増やすか、設定を見直してください。</div>';
                 } else if (creditsNeeded > 0) {
                     const requiredPerSemester = (creditsNeeded / emptySemestersCount).toFixed(1);
                     const requiredPerYear = (requiredPerSemester * 2).toFixed(1);
@@ -528,7 +575,7 @@
                         <span style="font-size:1.6em; color:#0056b3;"><strong>${requiredPerSemester} 単位</strong></span> の追加計画が必要です。<br>
                         <span style="font-size:0.9em; color:#666;">(年間ペース換算: 約 ${requiredPerYear} 単位)</span>
                     </div>
-                    ※不足している分野（専門科目など）を意識して、空き学期に計画を配分してください。
+                    ※不足している分野を意識して、空き学期に計画を配分してください。
                     </div>`;
                 }
             }
